@@ -1,4 +1,4 @@
-# Copyright 2020 Penn Computing Inference Learning (PennCIL) lab
+# Copyright 2026 Penn Computing Inference Learning (PennCIL) lab
 #       https://penncil.med.upenn.edu/team/
 # This file is part of pda
 # 
@@ -123,298 +123,40 @@ ADAP.derive <- function(ipdata,control,config){
 #' @param control PDA control
 #' @param config cloud configuration
 #' 
-#' @details step-3: construct and solve surrogate objective function at the master/lead site
-#' @return  list(btilde = sol$par, Htilde = sol$hessian, site=control$mysite, site_size=nrow(ipdata))
+#' @details step-3: second-order surrogate (ADAP2) at the lead site: ridge-stabilized proximal-gradient lasso, lambda chosen by local 5-fold CV
+#' @return  list(btilde, lambda, gamma, site, site_size): btilde is the ADAP2 surrogate estimate, lambda the CV-selected penalty, gamma the ridge stabilization
 #' @keywords internal
 ADAP.estimate <- function(ipdata,control,config) {
-  # data sanity check ...
-  status <- ipdata$status
-  #******** X includes 1
-  X <- as.matrix(ipdata[,-1])
-  px <- ncol(X)
-  n <- nrow(X)
-  Y <- ipdata$status
-  
-  ######################################################
-  # #likelihood function for logistic regression, the input X is a n*d matrix where
-  # #each patient has d covariates stored in each row.
-  # Lik = function(beta,X,Y){
-  #   design = X # cbind(1,X)
-  #   sum(Y*(design%*%t(t(beta)))-log(1+exp(design%*%t(t(beta)))))/length(Y)
-  # }
-  
-  expit = function(x){1/(1+exp(-x))}
-  
-  #loss function: negative log-likelihood function for logistic regression, the input X is a n*d matrix
-  NLogLik <- function(beta, X, Y){
-    design = X #cbind(1, X)
-    -sum(Y*(design%*%t(t(beta))) - log(1 + exp(design%*%t(t(beta)))))/length(Y)
-  }
-  
-  #******** Rui: logL, ADAP: -logL as objective function
-  #first order gradient
-  Lgradient = function(beta,X,Y){
-    design = X  # cbind(1,X)
-    -t(Y-expit(design%*%t(t(beta))))%*%design/length(Y)
-  }
-  
-  #second-order gradient
-  Lgradient2 = function(beta,X){
-    design = X # cbind(1,X)
-    Z=expit(design%*%beta)
-    t(c(Z*(1-Z))*design)%*%design/nrow(X)
-  }
-  
-  #soft-thresholding operator
-  soft <- function(x,thres){
-    if (x > thres){
-      res <- x - thres
-    } else if (x < -thres){
-      res <- x + thres
-    } else {
-      res <- 0
-    }
-    res
-  }
-  
-  #coordinate descent algorithm
-  coordi <- function(atilde, B, betainit, lambda){
-    tol <- 1e-4
-    loop <- 1
-    Loop <- 100
-    msg <- NA
-    p <- length(atilde)
-    # if (any(diag(B)) == 0) {
-    #   cat("Error: exist zero variable", "\n")
-    #   msg <- "Error"
-    #   break
-    # }
-    while (loop <= Loop) {
-      beta.old <- betainit
-      for (j in 1:p){
-        a <- diag(B)[j]
-        ej <- diag(p)[j,]
-        b <- atilde[j] + ej%*%B%*%betainit - a*betainit[j]
-        if (j == 1) {
-          #no penalization on intercept
-          betainit[1] <- -b/a 
-        } else {
-          betainit[j] <- -soft(b/a,lambda/a)
-        }
-      }
-      # dif <- sum((betainit-beta.old)^2)
-      # use the change in loss function to measure 
-      dif <- (atilde)%*%(betainit-beta.old) + (betainit)%*%B%*%(betainit)/2 - 
-        (beta.old)%*%B%*%(beta.old)/2
-      if (abs(dif) < tol) {
-        cat("At INNER loop", loop, "Successful converge", "\n")
-        msg <- "Successful convergence"
-        break
-      }
-      if (loop == Loop) {
-        cat("INNER loop maximum iteration reached", "\n")
-      } 
-      loop <- loop + 1
-    }
-    list(betainit=betainit, message=msg)
-  }
-  
-  
-  # download derivatives of other sites from the cloud
-  # calculate 2nd order approx of the total logL
-  logL_all_D1 <- rep(0, px)
-  logL_all_D2 <- matrix(0, px, px)
+  # ipdata columns: status, intercept, covariates (intercept added by pda())
+  Ylocal <- as.numeric(ipdata$status)
+  Xlocal <- as.matrix(ipdata[,-c(1,2)])   # covariates; ADAP2 adds the intercept
+  n <- nrow(Xlocal)
+  p <- ncol(Xlocal) + 1
+
+  # global gradient and Hessian at betabar from the site summaries
+  # (site-size weighted means of the per-site derivatives from ADAP.derive)
   N <- 0
+  S1 <- rep(0, p)
+  S2 <- matrix(0, p, p)
   for(site_i in control$sites){
     derivatives_i <- pdaGet(paste0(site_i,'_derive'),config)
-    logL_all_D1 <- logL_all_D1 + derivatives_i$logL_D1*derivatives_i$site_size
-    logL_all_D2 <- logL_all_D2 + derivatives_i$logL_D2*derivatives_i$site_size
+    S1 <- S1 + derivatives_i$logL_D1 * derivatives_i$site_size
+    S2 <- S2 + derivatives_i$logL_D2 * derivatives_i$site_size
     N <- N + derivatives_i$site_size
   }
-  
-  # initial beta use the averge estimator
-  bbar <- c(control$beta_init) # derivatives_i$bbar   # 
-  # bhat <- derivatives_i$bhat
-  # use the 1st site to expand the objective function
-  # betatilde <- bhat[1,]     
-  betatilde <- c(pdaGet(paste0(control$lead_site,'_initialize'),config)$bhat_i )
-  # print(length(bbar))
-  # print(length(betatilde))
-  
-  
-  # calculate the gradient at betatilde
-  Ltilde <- Lgradient(betatilde, X, Y)
-  L2tilde <- as.vector(Lgradient2(betatilde, X))
-  
-  # Calculate the global first order gradient L
-  L_all <- logL_all_D1/N
-  # Calculate the global second order gradient L2
-  L2_all <- as.vector(logL_all_D2/N)  #  why as.vector and then matrix(L2_all, ncol = p, nrow = p) ? could be slow...
-  print(dim(t(L_all)))
-  print(dim(logL_all_D2))
-  
-  Beta_est <- rep(NA, px)
-  Xlocal <- X
-  Ylocal <- Y
-  p <- px
-  betabar <- bbar
-  
-  ###############
-  ###  ODAL2  ###
-  ###############
-  
-  #use betatilde to get quadratic approximation
-  B <- Lgradient2(betatilde, Xlocal) + matrix(L2_all, ncol = p, nrow = p) - Lgradient2(betabar, Xlocal) 
-  tt = Lgradient2(betatilde, Xlocal)
-  print(dim(t(betatilde)%*%Lgradient2(betatilde, Xlocal)))
-  atilde <- Lgradient(betatilde, Xlocal, Ylocal) - t(betatilde)%*%Lgradient2(betatilde, Xlocal) + L_all - 
-            Lgradient(betabar, Xlocal, Ylocal) - t(betabar)%*%(matrix(L2_all, ncol = p, nrow = p) - Lgradient2(betabar, Xlocal))
-  
-  lam.max <- max(abs(atilde + t((B - diag(diag(B)))%*%betabar)))
-  lam.min <- ifelse(n < p, 0.02, 1e-04)*lam.max
-  lam.seq <- exp(seq(log(lam.min), log(lam.max), length = 100))
-  #lam.seq <- rev(cv.glmnet(Xlocal, Ylocal, family = "binomial", nfolds = 5)$lambda)
-  
-  ##########################
-  ###  5CV  ###
-  ##########################
-  
-  nfold <- 5
-  norder <- NULL
-  if (is.null(norder)) norder <- sample(seq_len(n),n)
-  
-  lam_path <- matrix(ncol = nfold, nrow = length(lam.seq), NA)
-  
-  ndel <- round(n/nfold)
-  for (f in seq_len(nfold)){
-    if (f != nfold) {
-      iddel <- norder[(1 + ndel * (f - 1)):(ndel * f)]
-    } else {
-      iddel <- norder[(1 + ndel * (f - 1)):n]
-    }
-    ndel <- length(iddel)
-    nf <- n - ndel
-    idkeep <- (seq_len(n))[-iddel]
-    
-    Xf <- Xlocal[-iddel, ]
-    Xfdel <- Xlocal[iddel, ]
-    Yf <- as.matrix(Ylocal[-iddel])
-    Yfdel <- as.matrix(Ylocal[iddel])
-    
-    # adjust for Cross Validation procedure
-    # the global function excludes the validation set 
-    L2_allf <- (L2_all*N - as.vector(Lgradient2(betabar, Xfdel))*ndel)/(N - ndel)
-    Bf <- Lgradient2(betatilde, Xf) + matrix(L2_allf, ncol = p, nrow = p) - 
-      Lgradient2(betabar, Xf) 
-    atilde_f <- Lgradient(betatilde, Xf, Yf) - t(betatilde)%*%Lgradient2(betatilde, Xf) + 
-      (L_all*N - Lgradient(betabar, Xfdel, Yfdel)*ndel)/(N - ndel) - 
-      Lgradient(betabar, Xf, Yf) - 
-      t(betabar)%*%(matrix(L2_allf, ncol = p, nrow = p) - Lgradient2(betabar, Xf))
-    betainit <- rep(0, p)
-    
-    for (la in 1:length(lam.seq)){
-      tol <- 1e-5
-      out.loop <- 1
-      out.Loop <- 100
-      msg <- 0
-      
-      while (out.loop <= out.Loop) {
-        fitcd <- coordi(atilde_f, Bf, betainit, lambda = rev(lam.seq)[la])
-        beta.new <- fitcd$betainit
-        
-        if (is.na(fitcd$message)){
-          msg <- 1
-          cat("At OUTER loop", out.loop, "Lambda is too small", "\n")
-          break
-        }
-        #dif <- sum((beta.new-betainit)^2)
-        dif <- (atilde_f)%*%(beta.new - betainit) + (beta.new)%*%Bf%*%(beta.new)/2 - 
-          (betainit)%*%Bf%*%(betainit)/2
-        
-        Bf <- Lgradient2(beta.new, Xf) + matrix(L2_allf, ncol = p, nrow = p) - 
-          Lgradient2(betabar, Xf) 
-        atilde_f <- Lgradient(beta.new, Xf, Yf) - t(beta.new)%*%Lgradient2(beta.new, Xf) + 
-          (L_all*N - Lgradient(betabar, Xfdel, Yfdel)*ndel)/(N - ndel) - 
-          Lgradient(betabar, Xf, Yf) - 
-          t(betabar)%*%(matrix(L2_allf, ncol = p, nrow = p) - Lgradient2(betabar, Xf))
-        
-        betainit <- beta.new
-        if (abs(dif) < tol) {
-          cat("At OUTER loop", out.loop, "Successful converge", "\n")
-          break
-        }
-        if (out.loop == out.Loop) {
-          cat("OUTER loop maximum iteration reached", "\n")
-          break
-        } 
-        out.loop <- out.loop + 1
-      }
-      if (msg==1) break
-      if (out.loop < out.Loop) lam_path[la,f] <- NLogLik(beta.new, Xfdel, Yfdel)
-    }
-  }
-  index <- order(colSums(lam_path))
-  crerr <- rowSums(lam_path[, index])/length(index) * nfold
-  lam.est <- rev(lam.seq)[which.min(crerr)]
-  
-  #fit the final estimator
-  betainit <- betatilde
-  tol <- 1e-5
-  out.loop <- 1
-  out.Loop <- 100
-  msg <- 0
-  while (out.loop <= out.Loop) {
-    fitcd <- coordi(atilde, B, betainit, lambda = lam.est)
-    if (is.na(fitcd$message)){
-      cat("The local lambda is too small", "\n")
-      msg <- 1
-      break
-    }
-    beta.new <- fitcd$betainit
-    
-    #dif <- sum((beta.new-betainit)^2)
-    dif <- (atilde)%*%(beta.new - betainit) + (beta.new)%*%B%*%(beta.new)/2 - 
-      (betainit)%*%B%*%(betainit)/2
-    B <- Lgradient2(beta.new, Xlocal) + matrix(L2_all, ncol = p, nrow = p) - 
-      Lgradient2(betabar, Xlocal) 
-    atilde <- Lgradient(beta.new, Xlocal, Ylocal) - t(beta.new)%*%Lgradient2(beta.new, Xlocal) + 
-      L_all - Lgradient(betabar, Xlocal, Ylocal) -
-      t(betabar)%*%(matrix(L2_all, ncol = p, nrow = p) - Lgradient2(betabar, Xlocal))
-    
-    betainit <- beta.new
-    if (abs(dif) < tol) {
-      cat("At OUTER loop", out.loop, "Successful converge", "\n")
-      break
-    }
-    if (out.loop == out.Loop) {
-      cat("OUTER loop maximum iteration reached", "\n")
-      break
-    }
-    out.loop <- out.loop + 1
-  }
-  if ((msg != 1)&(out.loop < out.Loop)) Beta_est <- beta.new
-  
-  
-  # #second-order surogate likelihood, suppose the local data are stored in Xlocal, Ylocal
-  # Y = ipdata$status
-  # n1 = length(Y)
-  # logL_tilde = function(beta){
-  #   - (Lik(beta,X, Y) + (logL_all_D1/N - Lgradient(bbar, X, Y))%*%beta+
-  #        t(beta-bbar)%*%(logL_all_D2/N - Lgradient2(bbar, X))%*%(beta-bbar) / 2)
-  # }
-  # 
-  # # optimize the surrogate logL
-  # sol <- optim(par = bbar,
-  #              fn = logL_tilde,
-  #              # gr = logL_tilde_D1,
-  #              hessian = TRUE,
-  #              control = list(maxit=control$optim_maxit))
-  
-  surr <- list(btilde = Beta_est, 
-               Htilde = NA, # sol$hessian, 
-               site=config$site_id, 
-               site_size=nrow(ipdata))
-  ######################################################
-  
+  L.all  <- S1 / N
+  L2.all <- as.vector(S2 / N)
+
+  # expansion point: the sample-size weighted average estimator from initialize
+  betabar <- c(control$beta_init)
+
+  fit <- ADAP2.localCV(Xlocal = Xlocal, Ylocal = Ylocal,
+                       betabar = betabar, L.all = L.all, L2.all = L2.all, N = N)
+
+  surr <- list(btilde = fit$beta,
+               lambda = fit$lambda,
+               gamma = fit$gamma,
+               site = config$site_id,
+               site_size = n)
   return(surr)
 }

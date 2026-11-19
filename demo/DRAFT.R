@@ -1,34 +1,34 @@
 require(survival)
 require(data.table)
-# require(pda) 
+require(pda)
 
 ## In the toy example below we aim to analyze the association of survival {time} 
 ##  with X1, Category, and Group using Cox reg with case-cohort design,
-## data(odach_cc) simulated, subsampled case+cohort data, 3 sites: 'site1', 'site2', 'site3'
-## we demonstrate using PDA ODACH_CC can obtain a surrogate estimator that is close to the pooled estimate.
-## ODACH_CC relies on the surrogate of the pooled stratified case-cohort pseudo likelihood function
+## data(draft) simulated, subsampled case+cohort data, 3 sites: 'site1', 'site2', 'site3'
+## we demonstrate using PDA DRAFT can obtain a surrogate estimator that is close to the pooled estimate.
+## DRAFT relies on the surrogate of the pooled stratified case-cohort pseudo likelihood function
 ## We run the example in local directory. 
 ## In actual collaboration, the data communication can be done via the PDA_OTA platform https://pda-ota.pdamethods.org/
 ## Each site can access via web browser to transfer aggregate data and check the progress of the project.
 
 
-# load('/Users/chongliang/Dropbox/PDA-git/pda/data/odach_cc.rda')
-data(odach_cc)
-odach_cc$Category = as.character(odach_cc$Category)
+# load('/Users/chongliang/Dropbox/PDA-git/pda/data/draft.rda')
+data(draft)
+draft$Category = as.character(draft$Category)
 # to test site3 has missing category Z for "Category" variable
-odach_cc[odach_cc$site=='site3'&odach_cc$Category=='Z (X,Y,Z)', ]$Category='Y (X,Y,Z)'
-table(odach_cc$site, odach_cc$Category)
+draft[draft$site=='site3'&draft$Category=='Z (X,Y,Z)', ]$Category='Y (X,Y,Z)'
+table(draft$site, draft$Category)
 
 # add time_in for time-interval outcome
-precision <- min(diff(sort(odach_cc$time)))/2 # 1e-4
-odach_cc$time_in = 0 # start time
-odach_cc[odach_cc$subcohort == 0, "time_in"] <- odach_cc[odach_cc$subcohort == 0, "time"] - precision
-odach_cc$ID = 1:nrow(odach_cc)
-data_split <- split(odach_cc, odach_cc$site)
+precision <- min(diff(sort(draft$time)))/2 # 1e-4
+draft$time_in = 0 # start time
+draft[draft$subcohort == 0, "time_in"] <- draft[draft$subcohort == 0, "time"] - precision
+draft$ID = 1:nrow(draft)
+data_split <- split(draft, draft$site)
 
 
 # pooled estimates
-fit.pool1 <- coxph(Surv(time_in, time, status) ~ X1+X2 +Category+ strata(site,Group)+cluster(ID), data=odach_cc, robust=T)
+fit.pool1 <- coxph(Surv(time_in, time, status) ~ X1+X2 +Category+ strata(site,Group)+cluster(ID), data=draft, robust=T)
 fit.pool1$coef
 #         X1                X2 CategoryY (X,Y,Z) CategoryZ (X,Y,Z) 
 # -0.5412024         0.3930600        -0.1212722         0.1421058  
@@ -36,14 +36,14 @@ summary(fit.pool1)$coef[,'se(coef)']
 # 0.1101166         0.1334716         0.2890987         0.3253451 
 
 
-# ODACH_CC (DRAFT)
+# DRAFT (DRAFT)
 # ############################  STEP 1: initialize  ############################### 
 sites = c('site1', 'site2', 'site3')
 control <- list(project_name = 'ODACH case-cohort toy example',
                 step = 'initialize',
                 sites = sites,
                 heterogeneity = TRUE,
-                model = 'ODACH_CC',
+                model = 'DRAFT',
                 family = 'cox',
                 # time-interval as outcome, "Surv(time, status)" is also OK
                 outcome = "Surv(time_in, time, status)", 
@@ -90,10 +90,10 @@ pda(site_id = 'site1', ipdata = data_split[[1]], dir=mydir,upload_without_confir
 
  
  
-# if you want to check ODACH_CC s.e. from inv-Hessian...
+# if you want to check DRAFT s.e. from inv-Hessian...
 # config <- getCloudConfig(site_id =control$lead_site, dir=mydir)
 # fit.pda = pdaGet(name = 'site1_estimate', config = config)
 # sqrt(diag(solve(fit.pda$Htilde)))  
 
 
-## the PDA ODACH_CC is now completed!
+## the PDA DRAFT is now completed!

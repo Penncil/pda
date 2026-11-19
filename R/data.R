@@ -127,7 +127,8 @@
 #' } 
 "nominal_data_hetero"
 
-#' ODACH_CC simulated data 
+
+#' DRAFT simulated data
 #'
 #' A simulated data set for ODACH with case-cohort design demonstration
 #'
@@ -142,7 +143,7 @@
 #'   \item{Category}{the third covariate, categorical} 
 #'   \item{Group}{the fourth covariate, categorical} 
 #' } 
-"odach_cc"
+"draft"
 
 
 #' DisC2o simulated data 
@@ -514,3 +515,16 @@
 #'   \item{site}{Study site identifier}
 #' }
 "LATTE_ADRD"
+
+#' ODMM simulated data
+#'
+#' Simulated binary item data for the ODMM federated latent class example, 3 sites with 1000 individuals each.
+#'
+#' @format A data frame with 3000 rows and 4 variables:
+#' \describe{
+#'   \item{site}{factor site id: 'site1', 'site2', 'site3'}
+#'   \item{I1}{binary item 1 (0/1)}
+#'   \item{I2}{binary item 2 (0/1)}
+#'   \item{I3}{binary item 3 (0/1)}
+#' }
+"ODMM_data"

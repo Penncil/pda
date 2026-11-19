@@ -1,4 +1,4 @@
-# Copyright 2021 Penn Computing Inference Learning (PennCIL) lab
+# Copyright 2026 Penn Computing Inference Learning (PennCIL) lab
 #       https://penncil.med.upenn.edu/
 # This file is part of pda
 # 
@@ -175,16 +175,18 @@ getCloudConfig <- function(site_id,dir=NULL,uri=NULL,secret=NULL,silent_message=
 
 #' @useDynLib pda
 #' @title use this function to guide end-users step-by-step to identify best pda models for their tasks, and set up control.  
-#' @usage pdaCatalog(task=c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference', 'Design_analysis', 'Clustering'), write_json_file_path=getwd(), optim_maxit,optim_method,init_method)
+#' @usage pdaCatalog(task=c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference', 'Design_analysis', 'Clustering'), write_json_file_path=getwd(), optim_maxit,optim_method,init_method,digits=4)
 #' @param task user-specified task, c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference', 'Design_analysis', 'Clustering'). If no specify, display all models
 #' @param write_json_file_path directory path to write the control file to
 #' @param optim_maxit option in the control file for the optimization in pda, default 100
 #' @param optim_method option in the control file for the optimization in pda, default "BFGS"
 #' @param init_method option in the control file for calculating the initial estimate in pda, default "meta"
+#' @param digits digits after decimal points in the output json files, default 4
 #' @return pda control 
 #' @seealso \code{pda}
 #' @export
-pdaCatalog <- function(task=c('Regression', 
+pdaCatalog <- function(task=c('Cohort_characterization',
+                              'Regression', 
                               'Survival', 
                               'Trial_emulation', 
                               'Causal_inference', 
@@ -194,7 +196,7 @@ pdaCatalog <- function(task=c('Regression',
                        optim_maxit,
                        optim_method,
                        init_method, 
-                       digits=digits){
+                       digits=4){
   # a = Hmisc::list.tree(object, fill = " | ", attr.print = F, size = F, maxlen = 1)     
   # library(data.tree)
   # library(jsonlite)
@@ -205,6 +207,9 @@ pdaCatalog <- function(task=c('Regression',
   catalog <- data.frame(
     pathString = c( 
       "Task",
+      "Task/Cohort_characterization",
+      "Task/Cohort_characterization/summarize by group=No: DisCoChar_0 (internal, not yet tested)",
+      "Task/Cohort_characterization/summarize by group=Yes: DisCoChar_1 (internal, not yet tested)",
       "Task/Regression, by outcome type",
       "Task/Regression, by outcome type/Continuous: DLM",
       "Task/Regression, by outcome type/Continuous: DLM/heterogeneity=No: DLM_0",
@@ -246,14 +251,14 @@ pdaCatalog <- function(task=c('Regression',
       "Task/Survival/competing risk/heterogeneity=No: ODACoR_0", #  
       "Task/Survival/competing risk/heterogeneity=Yes: ODACoR_1", #  
       "Task/Trial_emulation",      # will add LATTE T2E?
-      "Task/Trial_emulation/propensity score stratificaion: LATTE_1",       # Lu   
+      "Task/Trial_emulation/propensity score stratification: LATTE_1",       # Lu   
       "Task/Trial_emulation/propensity score inverse weighting: LATTE_2",
       "Task/Trial_emulation/propensity score overlap weighting: LATTE_3",
-      "Task/Causal_inference/Disc2o", # Jie TBA 
+      "Task/Causal_inference/DisC2o", # Jie TBA 
       "Task/Design_analysis/DRAFT", # Design-informed Regression Algorithm for Federated-learning Toolbox # ODACH-CC
-      "Task/Clustering/ODEM",  # One-shot EM (Yudong)  
+      "Task/Clustering/ODEM (not implemented)",  # One-shot EM (Yudong)  
       "Task/Clustering/ODMM",  # 
-      "Task/Clustering/DMLCA"  # Distributed EM (Xiaokang)
+      "Task/Clustering/DMLCA (not implemented)"  # Distributed EM (Xiaokang)
       # "Task/Transfer_learning"  # Jie TBA
     ) # , value = LETTERS[1:16] # Optional: Add values to nodes
   ) 
@@ -261,23 +266,26 @@ pdaCatalog <- function(task=c('Regression',
   print(catalog_tree) # how to change "levelName" to 'pda model'?
   
   # read in the model name, as identified by the pda Catalog
-  model = readline(prompt='\nPlease provide the pda model as identified by the Catalog, \nif specfication (e.g. _1_1 after DLM) is not provided, default will be used: ')
+  model = readline(prompt='\nPlease provide the pda model as identified by the Catalog, \nif specification (e.g. _1_1 after DLM) is not provided, default will be used: ')
   
   ## Start generate pda control
   control = list()
   
   # read in model as selected from the Catalog
   model = unlist(strsplit(model, '_'))
+  if(model[1] %in% c('ODEM', 'DMLCA')) stop(paste0(model[1], ' is not implemented yet.'))
+  if(model[1] == 'DisCoChar') stop('DisCoChar is for internal use only and is not yet tested.')
   tt=as.character(model[2])
   control$model = model[1]
   control$heterogeneity = ifelse(model[2]==0, F, T)
   control$heterogeneity_effect = ifelse(model[3]==0, 'fixed', 'random')
-  if(model[1]=='LATTE') control$propensity_score = dplyr::case_when(model[2]==1 ~ 'stratificaion',
+  if(model[1]=='LATTE') control$propensity_score = dplyr::case_when(model[2]==1 ~ 'stratification',
                                                              model[2]==2 ~ 'inverse weighting',
                                                              model[2]==3 ~ 'overlap weighting')
   
   # family from model
-  fml = dplyr::case_when(model[1]%in%c('DLM') ~ 'gaussian',
+  fml = dplyr::case_when(model[1]%in%c('DisCoChar') ~ 'summary',
+                         model[1]%in%c('DLM') ~ 'gaussian',
                   model[1]%in%c('ODAL','dGEM','ODAPB') ~ 'binomial',
                   model[1]%in%c('ODAP','DPLR') ~ 'poisson',
                   model[1]%in%c('ODACAT') ~ 'multicategory',
@@ -304,7 +312,7 @@ pdaCatalog <- function(task=c('Regression',
     outcome = unlist(strsplit(outcome, ' ', fixed = T))
     outcome = outcome[outcome!='']
     control$outcome = paste0('Surv(', paste0(outcome, collapse=', '), ')' )
-  } else if(model[1] == ' DRAFT'){
+  } else if(model[1] == 'DRAFT'){
     outcome = readline(prompt='\nPlease provide your outcome variable name, it can be a time or time-interval with censor status, \n example: time status  or  time_in time_out status') 
     outcome = unlist(strsplit(outcome, ' ', fixed = T))
     outcome = outcome[outcome!='']
@@ -315,7 +323,7 @@ pdaCatalog <- function(task=c('Regression',
   }
   
   # covariate variables
-  variables = readline(prompt='\nPlease provide your covariate variable names separated by blanks, \nthe variables need to be harmonized properly between sites (see Harminization guidelines xxx), \ntype <Return> to skip if you want to provide it later: ')
+  variables = readline(prompt='\nPlease provide your covariate variable names separated by blanks, \nthe variables need to be harmonized properly between sites (see Harmonization guidelines), \ntype <Return> to skip if you want to provide it later: ')
   control$variables = unlist(strsplit(variables, ' ', fixed = T))
   
   # levels of all categorical X's, with the first being the reference
@@ -501,9 +509,9 @@ pda <- function(ipdata=NULL,site_id,control=NULL,dir=NULL,uri=NULL,secret=NULL,
     if (control$mixed_effects==TRUE){
       mymessage('You are setting the existence of mixed effects (mixed_effects = TRUE) and assuming to implement COLA-GLMM.')
     } 
-  }else if(control$model == 'ODACH_CC'){ 
-    ODACH_CC.steps <- c('initialize','derive', 'estimate','synthesize')
-    ODACH_CC.family <- 'cox'
+  }else if(control$model == 'DRAFT'){ 
+    DRAFT.steps <- c('initialize','derive', 'estimate','synthesize')
+    DRAFT.family <- 'cox'
   }else if(control$model=='DisC2o'){
     DisC2o.steps <- c('PSinitialize','PSderive','PSestimate',
                       'OMinitialize','OMderive','OMestimate',
@@ -515,8 +523,21 @@ pda <- function(ipdata=NULL,site_id,control=NULL,dir=NULL,uri=NULL,secret=NULL,
   } else if(control$model=='LATTE'){  
     LATTE.steps<-c('initialize','estimate')
     LATTE.family<-'binomial'
+  } else if(control$model == 'DisCoChar'){ 
+    DisCoChar.steps <- c('initialize', 'estimate')
+    DisCoChar.family <- 'summary'
   }
   
+  if(control$model == 'ODMM'){
+    # ODMM: one-shot distributed majorization-minimization (MM) algorithm for federated clustering via latent class model
+    ODMM.steps <- c('initialize','derive','estimate')
+    ODMM.family <- 'latentclass'
+    for(field in c('variables','S','sites','lead_site','initial_beta','initial_gamma')){
+      if(is.null(control[[field]])) stop(paste0('For ODMM, please specify control$', field, '!'))
+    }
+    if(length(control$variables) < 2) stop('For ODMM, control$variables should list at least 2 binary items!')
+  }
+
   family = get(paste0(control$model,'.family'))
   
   ## prepare the ipdata: make factor of all categorical variables to make dummy design matrix,
@@ -538,182 +559,194 @@ pda <- function(ipdata=NULL,site_id,control=NULL,dir=NULL,uri=NULL,secret=NULL,
       treatment_col <- ipdata[[treatment_name]]
     }
     
+    if(control$model=='ODMM'){
+      # ODMM has no outcome: ipdata is the local n x J matrix of 0/1 items
+      ipdata = data.table::data.table(data.frame(ipdata)[, control$variables, drop=FALSE])
+    }else{
     formula <- as.formula(paste(control$outcome, paste(variables, collapse = "+"), sep = '~'))
     mf <- model.frame(formula, ipdata, xlev=control$variables_lev)
-  } 
-  
-  # Data sanity check: columns with no variation, or missed categorical levels...
-  # if detected, may need to revise the data at this site, or 
-  #     exclude problematic variables from the protocol, or
-  #     exclude the site
-  svd_d = svd(model.matrix(formula, mf))$d
-  if(sum(svd_d < 1e-10)>=1) warning(site_id, ': data degeneration detected!!! Proceed only if this is expected!')
-  
-  ## this is used in model.matrix(contrasts=...)
-  # if(options()$contrasts['unordered']=="contr.treatment") options(contrasts = c("contr.treatment", "contr.poly"))
-  
-  # create ipdata via model.matrix to make dummy variables for categorical covariates...
-  # the resulted ipdata format will be used in later functions, i.e. ODAX etc
-  if(control$model=='ODAC'){  
-    ipdata = data.table::data.table(time=as.numeric(model.response(mf))[1:n], 
-                                    status=as.numeric(model.response(mf))[-c(1:n)], 
-                                    model.matrix(formula, mf)[,-1])
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-c(1:2)]
-  }else if(control$model=='ODAL'){
-    ipdata = data.table::data.table(status=as.numeric(model.response(mf)), 
-                                    model.matrix(formula, mf))
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-1]
-  }else if(control$model=='ADAP'){
-    ipdata = data.table::data.table(status=as.numeric(model.response(mf)), 
-                                    model.matrix(formula, mf))
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-1]
-  }else if(control$model=='ODAH'){  # count and zero parts for hurdle
-    X_count = data.table::data.table(model.matrix(formula, mf))
-    # also make design X_zero
-    formula <- as.formula(paste(control$outcome, paste(control$variables_hurdle_zero, collapse = "+"), sep = '~'))
-    mf <- model.frame(formula, ipdata)
-    X_zero = data.table::data.table(model.matrix(formula, mf))
-    if(is.character(control$offset)){
-      offset <- ipdata[,control$offset]
-    }else{
-      offset = rep(0, n) 
+
+    # Data sanity check: columns with no variation, or missed categorical levels...
+    # if detected, may need to revise the data at this site, or
+    #     exclude problematic variables from the protocol, or
+    #     exclude the site
+    # svd_d = svd(model.matrix(formula, mf))$d
+    # if(sum(svd_d < 1e-10)>=1) warning(site_id, ': data degeneration detected!!! Proceed only if this is expected!')
+    tt=apply(model.matrix(formula, mf), 2, function(a) length(unique(a[!is.na(a)])) )
+    if(any(tt<=1)) warning(site_id, ': data degeneration detected!!! Proceed only if this is expected!')
     }
-    ipdata <- list(ipdata=ipdata, X_count=X_count, X_zero=X_zero, offset=offset)  
-    control$risk_factor = c('Intercept', control$variables_hurdle_count, 'Intercept', control$variables_hurdle_zero)   
-  }else if(control$model=='ODAP'){
-    ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)), 
-                                    offset=ifelse(is.character(control$offset), ipdata[,control$offset], 0),
-                                    model.matrix(formula, mf)) 
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-c(1:2)]
-  }else if(control$model=='ODAPB'){
-    ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)),
-                                    offset=ifelse(is.character(control$offset), ipdata[,control$offset], 0),
-                                    model.matrix(formula, mf))
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-c(1:2)]
-  }else if(control$model=='ODACAT'){
-    ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)),  ## multi-category y is 1:q
-                                    model.matrix(formula, mf))[,-2] # remove the intercept column. ODACAT does not need that column. 
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-1]
-  }else if(control$model=='ODACATH'){ # added by Jessie & Ken on Feb 24, 2023
-    ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)),  ## multi-category y is 1:q
-                                    model.matrix(formula, mf))[,-2] # remove the intercept column. ODACATH does not need that column. 
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-1]
-  }else if(control$model=='DLM'){
-    ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)), 
-                                    model.matrix(formula, mf))
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-1] 
-    control$risk_factor_heterogeneity = control$risk_factor[grepl(paste0(control$variables_heterogeneity, collapse='|'), control$risk_factor)]
-  }else if(control$model=='DPQL'){
-    ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)), 
-                                    model.matrix(formula, mf))
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-1]           # may induce more cols for dummy vars
-    control$risk_factor_heterogeneity = control$risk_factor[grepl(paste0(control$variables_heterogeneity, collapse='|'), control$risk_factor)]
-  }else if(control$model=='dGEM'){
-    if (!is.null(ipdata)){
+    
+    ## this is used in model.matrix(contrasts=...)
+    # if(options()$contrasts['unordered']=="contr.treatment") options(contrasts = c("contr.treatment", "contr.poly"))
+    
+    # create ipdata via model.matrix to make dummy variables for categorical covariates...
+    # the resulted ipdata format will be used in later functions, i.e. ODAX etc
+    if(control$model=='ODAC'){  
+      ipdata = data.table::data.table(time=as.numeric(model.response(mf))[1:n], 
+                                      status=as.numeric(model.response(mf))[-c(1:n)], 
+                                      model.matrix(formula, mf)[,-1])
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-c(1:2)]
+    }else if(control$model=='ODAL'){
       ipdata = data.table::data.table(status=as.numeric(model.response(mf)), 
                                       model.matrix(formula, mf))
       ipdata = data.table(data.frame(ipdata)) 
       control$risk_factor = colnames(ipdata)[-1]
-    } 
-  }else if (control$model == 'COLA'){
-    if (isTRUE(control$mixed_effects)) {
-      # --- COLA-GLMM ---
-      keep <- c(control$variables, control$outcome)
-      # missing <- setdiff(keep, names(ipdata))
-      # if (length(missing)) stop("Missing columns for COLA-GLMM: ", paste(missing, collapse = ", "))
-      
-      # ensure data.table and select using ..keep
-      ipdata <- data.table::as.data.table(ipdata)[, ..keep]
-      
-      # standardize outcome name for COLA.initialize() expectations
-      setnames(ipdata, control$outcome, control$outcome, skip_absent = TRUE)
-      
-      # (optional) coerce outcome to numeric (either binary or counts)
-      if (!is.numeric(ipdata[[control$outcome]])) {
-        ipdata[,(control$outcome) := as.numeric(get(control$outcome))]
-      }
-      
-      # Do NOT set control$risk_factor here; COLA.initialize builds x_names/X0 itself.
-    } else {
-      # --- COLA-GLM / COLA-GLM-H path for design-matrix ---
-      if (control$step == "initialize") {
-        ipdata <- data.table::data.table(
-          outcome = as.numeric(model.response(mf)),
-          model.matrix(formula, mf)
-        )
-        control$risk_factor <- colnames(ipdata)[-1]
-      } else {
-        control$risk_factor <- colnames(ipdata)[-1]
-      }
-    }
-  }else if(control$model=='ODACH_CC'){  
-    if (!is.null(ipdata)){ 
-      # create stratum ID with strata_names (e.g. center, sex)
-      # this part of code was taken out of prepare_case_cohort()
-      if (is.null(control$strata_names) | length(control$strata_names) == 0) {
-        strata_id <- rep.int(1L, nrow(ipdata))
-      } else {
-        strata_vars <- ipdata[, control$strata_names, drop = F]
-        if (ncol(strata_vars) == 1L) {
-          strata_id <- as.integer(factor(strata_vars[[1]]))
-        } else {
-          strata_id <- as.integer(interaction(strata_vars, drop = T, lex.order =T))
-        }
-      } 
-      # create time interval outcome if not provided
-      is_interval = sum(strsplit(control$outcome, '')[[1]]==',') == 2
-      if(is_interval==T){
-        ipdata = data.table::data.table(time_in=as.numeric(model.response(mf))[1:n], 
-                                        time_out=as.numeric(model.response(mf))[(n+1):(2*n)],
-                                        status=as.numeric(model.response(mf))[(2*n+1):(3*n)],
-                                        subcohort = ipdata$subcohort,
-                                        strata_id = strata_id,
-                                        # sampling_weight = ipdata$sampling_weight,
-                                        model.matrix(formula, mf)[,-1])
-      }else{ 
-        ipdata = data.table::data.table(time_out=as.numeric(model.response(mf))[1:n], 
-                                        status=as.numeric(model.response(mf))[(n+1):(2*n)], 
-                                        subcohort = ipdata$subcohort,
-                                        strata_id = strata_id,
-                                        # sampling_weight = ipdata$sampling_weight,
-                                        model.matrix(formula, mf)[,-1])
-        ipdata$time_in <- 0
-      }
-      if(control$method == "Prentice"){
-        times <- sort(unique(c(ipdata$time_in, ipdata$time_out)))
-        precision <- min(diff(times)) / 2
-        ipdata[ipdata$subcohort == 0, "time_in"] <- ipdata[ipdata$subcohort == 0, "time_out"] - precision
-      }
-      
-      # convert irregular risk factor names, e.g. `Group (A,B,C) B` to Group..A.B.C..B
-      # this should (and will) apply to all other models...
+    }else if(control$model=='ADAP'){
+      ipdata = data.table::data.table(status=as.numeric(model.response(mf)), 
+                                      model.matrix(formula, mf))
       ipdata = data.table(data.frame(ipdata)) 
-      control$risk_factor = colnames(ipdata)[-c(1:5)] 
+      control$risk_factor = colnames(ipdata)[-1]
+    }else if(control$model=='ODAH'){  # count and zero parts for hurdle
+      X_count = data.table::data.table(model.matrix(formula, mf))
+      # also make design X_zero
+      formula <- as.formula(paste(control$outcome, paste(control$variables_hurdle_zero, collapse = "+"), sep = '~'))
+      mf <- model.frame(formula, ipdata)
+      X_zero = data.table::data.table(model.matrix(formula, mf))
+      if(is.character(control$offset)){
+        offset <- ipdata[,control$offset]
+      }else{
+        offset = rep(0, n) 
+      }
+      ipdata <- list(ipdata=ipdata, X_count=X_count, X_zero=X_zero, offset=offset)  
+      control$risk_factor = c('Intercept', control$variables_hurdle_count, 'Intercept', control$variables_hurdle_zero)   
+    }else if(control$model=='ODAP'){
+      ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)), 
+                                      offset=ifelse(is.character(control$offset), ipdata[,control$offset], 0),
+                                      model.matrix(formula, mf)) 
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-c(1:2)]
+    }else if(control$model=='ODAPB'){
+      ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)),
+                                      offset=ifelse(is.character(control$offset), ipdata[,control$offset], 0),
+                                      model.matrix(formula, mf))
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-c(1:2)]
+    }else if(control$model=='ODACAT'){
+      ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)),  ## multi-category y is 1:q
+                                      model.matrix(formula, mf))[,-2] # remove the intercept column. ODACAT does not need that column. 
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-1]
+    }else if(control$model=='ODACATH'){ # added by Jessie & Ken on Feb 24, 2023
+      ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)),  ## multi-category y is 1:q
+                                      model.matrix(formula, mf))[,-2] # remove the intercept column. ODACATH does not need that column. 
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-1]
+    }else if(control$model=='DLM'){
+      ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)), 
+                                      model.matrix(formula, mf))
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-1] 
+      control$risk_factor_heterogeneity = control$risk_factor[grepl(paste0(control$variables_heterogeneity, collapse='|'), control$risk_factor)]
+    }else if(control$model=='DPQL'){
+      ipdata = data.table::data.table(outcome=as.numeric(model.response(mf)), 
+                                      model.matrix(formula, mf))
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-1]           # may induce more cols for dummy vars
+      control$risk_factor_heterogeneity = control$risk_factor[grepl(paste0(control$variables_heterogeneity, collapse='|'), control$risk_factor)]
+    }else if(control$model=='dGEM'){
+      if (!is.null(ipdata)){
+        ipdata = data.table::data.table(status=as.numeric(model.response(mf)), 
+                                        model.matrix(formula, mf))
+        ipdata = data.table(data.frame(ipdata)) 
+        control$risk_factor = colnames(ipdata)[-1]
+      } 
+    }else if (control$model == 'COLA'){
+      if (isTRUE(control$mixed_effects)) {
+        # --- COLA-GLMM ---
+        keep <- c(control$variables, control$outcome)
+        # missing <- setdiff(keep, names(ipdata))
+        # if (length(missing)) stop("Missing columns for COLA-GLMM: ", paste(missing, collapse = ", "))
+        
+        # ensure data.table and select using ..keep
+        ipdata <- data.table::as.data.table(ipdata)[, ..keep]
+        
+        # standardize outcome name for COLA.initialize() expectations
+        setnames(ipdata, control$outcome, control$outcome, skip_absent = TRUE)
+        
+        # (optional) coerce outcome to numeric (either binary or counts)
+        if (!is.numeric(ipdata[[control$outcome]])) {
+          ipdata[,(control$outcome) := as.numeric(get(control$outcome))]
+        }
+        
+        # Do NOT set control$risk_factor here; COLA.initialize builds x_names/X0 itself.
+      } else {
+        # --- COLA-GLM / COLA-GLM-H path for design-matrix ---
+        if (control$step == "initialize") {
+          ipdata <- data.table::data.table(
+            outcome = as.numeric(model.response(mf)),
+            model.matrix(formula, mf)
+          )
+          control$risk_factor <- colnames(ipdata)[-1]
+        } else {
+          control$risk_factor <- colnames(ipdata)[-1]
+        }
+      }
+    }else if(control$model=='DRAFT'){  
+      if (!is.null(ipdata)){ 
+        # create stratum ID with strata_names (e.g. center, sex)
+        # this part of code was taken out of prepare_case_cohort()
+        if (is.null(control$strata_names) | length(control$strata_names) == 0) {
+          strata_id <- rep.int(1L, nrow(ipdata))
+        } else {
+          strata_vars <- ipdata[, control$strata_names, drop = F]
+          if (ncol(strata_vars) == 1L) {
+            strata_id <- as.integer(factor(strata_vars[[1]]))
+          } else {
+            strata_id <- as.integer(interaction(strata_vars, drop = T, lex.order =T))
+          }
+        } 
+        # create time interval outcome if not provided
+        is_interval = sum(strsplit(control$outcome, '')[[1]]==',') == 2
+        if(is_interval==T){
+          ipdata = data.table::data.table(time_in=as.numeric(model.response(mf))[1:n], 
+                                          time_out=as.numeric(model.response(mf))[(n+1):(2*n)],
+                                          status=as.numeric(model.response(mf))[(2*n+1):(3*n)],
+                                          subcohort = ipdata$subcohort,
+                                          strata_id = strata_id,
+                                          # sampling_weight = ipdata$sampling_weight,
+                                          model.matrix(formula, mf)[,-1])
+        }else{ 
+          ipdata = data.table::data.table(time_out=as.numeric(model.response(mf))[1:n], 
+                                          status=as.numeric(model.response(mf))[(n+1):(2*n)], 
+                                          subcohort = ipdata$subcohort,
+                                          strata_id = strata_id,
+                                          # sampling_weight = ipdata$sampling_weight,
+                                          model.matrix(formula, mf)[,-1])
+          ipdata$time_in <- 0
+        }
+        if(control$method == "Prentice"){
+          times <- sort(unique(c(ipdata$time_in, ipdata$time_out)))
+          precision <- min(diff(times)) / 2
+          ipdata[ipdata$subcohort == 0, "time_in"] <- ipdata[ipdata$subcohort == 0, "time_out"] - precision
+        }
+        
+        # convert irregular risk factor names, e.g. `Group (A,B,C) B` to Group..A.B.C..B
+        # this should (and will) apply to all other models...
+        ipdata = data.table(data.frame(ipdata)) 
+        control$risk_factor = colnames(ipdata)[-c(1:5)] 
+      }
+    }else if(control$model=='DisC2o'){
+      ipdata = data.table::data.table(treatment = treatment_col,
+                                      status=as.numeric(model.response(mf)), 
+                                      model.matrix(formula, mf))
+      ipdata = data.table(data.frame(ipdata)) 
+      control$risk_factor = colnames(ipdata)[-c(1,2)]
+    }else if(control$model=='ODACT'){  
+      ipdata = data.table::data.table(time=as.numeric(model.response(mf))[1:n], 
+                                      status=as.numeric(model.response(mf))[-c(1:n)], 
+                                      model.matrix(formula, mf)[,-1])
+      ipdata = data.table(data.frame(ipdata)) 
+      ipdata = ipdata[order(time), ] # odact code requires time to be sorted 
+      control$risk_factor = colnames(ipdata)[-c(1:2)]
+    }else if(control$model=='DisCoChar'){   
+      ipdata = data.table(data.frame(ipdata))  
     }
-  }else if(control$model=='DisC2o'){
-    ipdata = data.table::data.table(treatment = treatment_col,
-                                    status=as.numeric(model.response(mf)), 
-                                    model.matrix(formula, mf))
-    ipdata = data.table(data.frame(ipdata)) 
-    control$risk_factor = colnames(ipdata)[-c(1,2)]
-  }else if(control$model=='ODACT'){  
-    ipdata = data.table::data.table(time=as.numeric(model.response(mf))[1:n], 
-                                    status=as.numeric(model.response(mf))[-c(1:n)], 
-                                    model.matrix(formula, mf)[,-1])
-    ipdata = data.table(data.frame(ipdata)) 
-    ipdata = ipdata[order(time), ] # odact code requires time to be sorted 
-    control$risk_factor = colnames(ipdata)[-c(1:2)]
+  
   }
   
+
+
   ## synchronize control file (at lead site), if lead site sees all collab sites ready
   files<-pdaList(config) 
   if(config$site_id==control$lead_site & all(paste0(control$sites,"_",control$step) %in% files)) {
@@ -748,7 +781,9 @@ pda <- function(ipdata=NULL,site_id,control=NULL,dir=NULL,uri=NULL,secret=NULL,
     
     ## pda completion message
     if(control$step=='estimate'){
-      if(control$model=='DLM'){
+      if(control$model=='DisCoChar'){
+        mymessage("Congratulations, the PDA is completed! ")
+      }else if(control$model=='DLM'){
         mymessage("Congratulations, the PDA is completed! The result is guaranteed to be identical to the pooled analysis")
       }else if(control$model=='LATTE'){
         if(config$site_id==control$lead_site) {
@@ -766,15 +801,15 @@ pda <- function(ipdata=NULL,site_id,control=NULL,dir=NULL,uri=NULL,secret=NULL,
     }
     
     ## write output to .json file
-    if(!is.null(ipdata)){
+    # if(!is.null(ipdata)){
       pdaPut(step_obj,paste0(config$site_id,'_',control$step),config,upload_without_confirm,silent_message,digits)
-    }else{
-      if(control$model == "dGEM"){
-        if(control$step == "synthesize"){
-          pdaPut(step_obj,paste0(config$site_id,'_',control$step),config,upload_without_confirm,silent_message,digits)
-        }
-      }
-    }  
+    # }else{
+    #   if(control$model == "dGEM"){
+    #     if(control$step == "synthesize"){
+    #       pdaPut(step_obj,paste0(config$site_id,'_',control$step),config,upload_without_confirm,silent_message,digits)
+    #     }
+    #   }
+    # }  
     
     if((control$step=="PSinitialize" & site_id==control$lead_site) |
        (control$step=="OMinitialize" & site_id==control$lead_site )) {
@@ -862,9 +897,9 @@ pdaSync <- function(config,upload_without_confirm,silent_message=F, digits=4){
   }else if(control$model == 'COLA'){
     COLA.steps <- c('initialize','estimate')
     COLA.family <- control$family
-  }else if(control$model=='ODACH_CC'){  # ODACH with case-cohort design
-    ODACH_CC.steps <- c('initialize','derive', 'estimate','synthesize') 
-    ODACH_CC.family <- 'cox'
+  }else if(control$model=='DRAFT'){  # DRAFT (case-cohort design)
+    DRAFT.steps <- c('initialize','derive', 'estimate','synthesize') 
+    DRAFT.family <- 'cox'
   }else if (control$model == "LATTE") {
     LATTE.steps <- c("initialize", "estimate")
     LATTE.family <- "binomial"
@@ -876,8 +911,14 @@ pdaSync <- function(config,upload_without_confirm,silent_message=F, digits=4){
   }else if(control$model=='ODACT'){
     ODACT.steps <- c('initialize','derive', 'estimate','synthesize') 
     ODACT.family <- 'cox'
+  }else if(control$model=='DisCoChar'){
+    DisCoChar.steps <- c('initialize','estimate')
+    DisCoChar.family <- 'summary'
+  }else if(control$model=='ODMM'){
+    ODMM.steps <- c('initialize','derive','estimate')
+    ODMM.family <- 'latentclass'
   }
-  
+
   files<-pdaList(config) 
   if(all(paste0(control$sites,"_",control$step) %in% files)){ # all init are ready
     if(control$step=="initialize"){
@@ -948,6 +989,15 @@ pdaSync <- function(config,upload_without_confirm,silent_message=F, digits=4){
         bmeta = apply(bhat/vbhat,1:2,function(x){sum(x, na.rm = TRUE)})/apply(1/vbhat,1:2,function(x){sum(x, na.rm = TRUE)})
         mymessage('meta (inv var weighted avg) as initial est:') 
         control$beta_init = bmeta
+      }else if(control$model=='DisCoChar'){
+        # DisCoChar does not need derivative, thus estimate after initialize...
+      }else if(control$model=='ODMM'){
+        # ODMM: average of the site-level betas from initialize is the initial
+        # estimate of beta used by derive and estimate (fixed number of rounds)
+        beta_list <- lapply(control$sites, function(site_i)
+          odmm_as_matrix(pdaGet(paste0(site_i,'_initialize'),config)$beta))
+        control$ave_beta <- Reduce('+', beta_list) / length(beta_list)
+        mymessage('average of site betas as initial est (ave_beta):')
       }else{ 
         if(control$lead_site %in% control$sites){
           bhat <-init_i$bhat_i 
@@ -1037,8 +1087,8 @@ pdaSync <- function(config,upload_without_confirm,silent_message=F, digits=4){
         mymessage("You are done!")
       } 
       
-      ## robust var est for ODACH_CC est (might also for other ODAX later?)
-      if (control$model == "ODACH_CC"){
+      ## robust var est for DRAFT est (might also for other ODAX later?)
+      if (control$model == "DRAFT"){
         px = length(control$beta_init) 
         K = length(control$sites)
         S_i_sum = array(NA,c(px,px, K))

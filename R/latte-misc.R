@@ -1,13 +1,32 @@
-require(survival)
-require(data.table)
-require(glmnet)
-require(dplyr)
-require(Matrix)
-require(tibble)
-library(cobalt)
-library(geex)
-library(numDeriv)
-library(EmpiricalCalibration)
+# Weighted standardized mean differences for a binary treatment: weighted means
+# in each arm, pooled unweighted within-arm standard deviation (as in
+# cobalt::col_w_smd with s.d.denom = "pooled"). Positive values mean treat == 1
+# has the larger mean.
+latte_col_w_smd <- function(mat, treat, weights = NULL, std = TRUE){
+  mat <- as.matrix(mat)
+  if (is.null(weights)) weights <- rep(1, nrow(mat))
+  trt <- treat == 1
+  wmean <- function(x, w){
+    ok <- !is.na(x)
+    sum(w[ok] * x[ok]) / sum(w[ok])
+  }
+  unwvar <- function(x){
+    ok <- !is.na(x)
+    xx <- x[ok]
+    if (all(xx %in% c(0, 1))) {
+      m <- mean(xx)
+      return(m * (1 - m))
+    }
+    sum((xx - mean(xx))^2) / (length(xx) - 1)
+  }
+  out <- vapply(seq_len(ncol(mat)), function(j){
+    x <- mat[, j]
+    d <- wmean(x[trt], weights[trt]) - wmean(x[!trt], weights[!trt])
+    if (!std) return(d)
+    d / sqrt((unwvar(x[trt]) + unwvar(x[!trt])) / 2)
+  }, numeric(1))
+  setNames(out, colnames(mat))
+}
 
 ################################################################################################################################
 ###########################     Stratification: Conditional Logistic Regression     ############################################
@@ -328,15 +347,15 @@ getAD_IPW <- function(SiteIPD, outcome_name, formula, link = "canonical", cut_of
   colnames(Xmat.tbl) <- colnames(category_combinations)
 
   if (link == "canonical") {
-    Xmat.tbl <- as_tibble(Xmat.tbl)
+    Xmat.tbl <- dplyr::as_tibble(Xmat.tbl)
     cols <- colnames(Xmat.tbl)
     Xmat.tbl.weights <- cbind(Xmat.tbl, weights = weights)
     Xtable_initial <- Xmat.tbl.weights %>%
       group_by_at(.vars = cols) %>%
-      summarise(n = sum(weights), .groups = "drop")
+      dplyr::summarise(n = sum(weights), .groups = "drop")
     Xtable <- category_combinations %>%
-      left_join(Xtable_initial, by = cols) %>%
-      mutate(n = case_when(
+      dplyr::left_join(Xtable_initial, by = cols) %>%
+      dplyr::mutate(n = dplyr::case_when(
         is.na(n) ~ 0,
         !is.na(n) ~ n
       )) %>%
@@ -441,15 +460,15 @@ getAD_IPW_overlap <- function(SiteIPD, outcome_name, formula, link = "canonical"
   colnames(Xmat.tbl) <- colnames(category_combinations)
 
   if (link == "canonical") {
-    Xmat.tbl <- as_tibble(Xmat.tbl)
+    Xmat.tbl <- dplyr::as_tibble(Xmat.tbl)
     cols <- colnames(Xmat.tbl)
     Xmat.tbl.weights <- cbind(Xmat.tbl, weights = weights)
     Xtable_initial <- Xmat.tbl.weights %>%
       group_by_at(.vars = cols) %>%
-      summarise(n = sum(weights), .groups = "drop")
+      dplyr::summarise(n = sum(weights), .groups = "drop")
     Xtable <- category_combinations %>%
-      left_join(Xtable_initial, by = cols) %>%
-      mutate(n = case_when(
+      dplyr::left_join(Xtable_initial, by = cols) %>%
+      dplyr::mutate(n = dplyr::case_when(
         is.na(n) ~ 0,
         !is.na(n) ~ n
       )) %>%
@@ -594,7 +613,7 @@ stratifyByPs <- function(population, treatment, numberOfStrata = 5, stratificati
 get_SMD <-function(stratifiedPop, xvars, treatment){
   smd_before <- GetSMD(stratifiedPop[, xvars], stratifiedPop[[treatment]])
   weight_mat=Compute_weight(stratifiedPop, treatment)
-  stratifiedPop=stratifiedPop%>%left_join(weight_mat,by="rowId")
+  stratifiedPop=stratifiedPop%>%dplyr::left_join(weight_mat,by="rowId")
   smd_after <- GetSMD(stratifiedPop[, xvars], stratifiedPop[[treatment]],stratifiedPop$weight)
   
   return(list(smd_before=smd_before,smd_after=smd_after))
@@ -602,7 +621,7 @@ get_SMD <-function(stratifiedPop, xvars, treatment){
 
 #' @keywords internal
 GetSMD <- function(data, treat, weights = NULL, std = TRUE){
-  table <- col_w_smd(data, treat, weights, std)
+  table <- latte_col_w_smd(data, treat, weights, std)
   smd = t(data.frame(as.list(table)))
   smd = data.frame(row.names(smd), smd)
   rownames(smd) <- NULL
@@ -614,23 +633,23 @@ GetSMD <- function(data, treat, weights = NULL, std = TRUE){
 #' @keywords internal
 Compute_weight <- function(data, treatment) {
   stratumSize <- data %>%
-    group_by(stratumId, .data[[treatment]]) %>%
-    count() %>%
-    ungroup()
+    dplyr::group_by(stratumId, .data[[treatment]]) %>%
+    dplyr::count() %>%
+    dplyr::ungroup()
 
   w <- stratumSize %>%
-    mutate(weight = 1 / n) %>%
-    inner_join(data, by = c("stratumId", treatment), multiple = "all") %>%
+    dplyr::mutate(weight = 1 / n) %>%
+    dplyr::inner_join(data, by = c("stratumId", treatment), multiple = "all") %>%
     dplyr::select(rowId, .data[[treatment]], weight)
 
   wSum <- w %>%
-    group_by(.data[[treatment]]) %>%
-    summarize(wSum = sum(weight, na.rm = TRUE)) %>%
-    ungroup()
+    dplyr::group_by(.data[[treatment]]) %>%
+    dplyr::summarize(wSum = sum(weight, na.rm = TRUE)) %>%
+    dplyr::ungroup()
 
   w_final <- w %>%
-    inner_join(wSum, by = treatment) %>%
-    mutate(weight = weight / wSum) %>%
+    dplyr::inner_join(wSum, by = treatment) %>%
+    dplyr::mutate(weight = weight / wSum) %>%
     dplyr::select(rowId, .data[[treatment]], weight)
 
   return(w_final[, c(1, 3)])
@@ -642,8 +661,10 @@ Compute_weight <- function(data, treatment) {
 #' @param outcome_id The name of the primary outcome column.
 #' @param outcome_time The name of the outcome time column (for Poisson).
 #' @param sites A vector of site identifiers.
+#' @param treatment The name of the binary treatment column.
+#' @param xvars A vector of covariate names used for the propensity score model.
 #' @return A list containing the results of the standard logistic and Poisson pooled analysis.
-run_pooled_analysis <- function(data, outcome_id, outcome_time, sites, treatment, xvars) {
+latte_pooled_analysis <- function(data, outcome_id, outcome_time, sites, treatment, xvars) {
   
   n_sites <- length(sites)
   all_stratified_data <- NULL
@@ -659,7 +680,7 @@ run_pooled_analysis <- function(data, outcome_id, outcome_time, sites, treatment
     mydata_ps <- site_data[, colnames(site_data) %in% c(xvars, treatment, yvars, outcome_id, outcome_time)]
     
     # Calculate Propensity Scores (PS) using Lasso/Elastic Net
-    form <- as.formula(paste("Trt ~", paste(xvars, collapse = "+")))
+    form <- as.formula(paste(treatment, "~", paste(xvars, collapse = "+")))
 
     Xmat <- grab_design_matrix(data = mydata_ps, rhs_formula = form)
     Y <- mydata_ps[[treatment]]
@@ -714,9 +735,14 @@ run_pooled_analysis <- function(data, outcome_id, outcome_time, sites, treatment
   ))
 }
 
+#' Print the coefficient, standard error and odds ratio of a pooled or LATTE estimate
+#'
+#' @param title A title line printed above the results.
+#' @param est The estimated log odds ratio (coefficient).
+#' @param se The standard error of the estimate.
 #' @keywords internal
-## Function to neatly print the results
-print_results <- function(title, est, se) {
+#' @export
+print_latte_pooled <- function(title, est, se) {
   effect_size <- exp(est)
   ci_lower <- exp(est - 1.96 * se)
   ci_upper <- exp(est + 1.96 * se)

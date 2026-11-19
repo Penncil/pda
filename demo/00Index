@@ -9,6 +9,7 @@ ODACAT  One-shot Distributed Algorithm for multi-CATegorical regression (nominal
 dGEM  Decentralized Generalized Linear Mixed Effects Model
 COLA Collaborative One-shot and Lossless Algorithms of generalized linear models
 DisC2o Distributed Causal inference with Covariates shift
-ODACH_CC ODACH with case-cohort design 
+DRAFT ODACH with case-cohort design 
 ODACT ODACH with time-varying effects
 LATTE One-shot Lossless Algorithm for Federated Target Trial Emulation
+ODMM   ODMM algorithm for federated clustering via latent class model (one-shot distributed majorization-minimization), toy example with 3 sites

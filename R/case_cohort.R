@@ -5,7 +5,7 @@
 # to "pre-calculate" the weight for case-cohort design before calculating the log-lik
 # this would accelerate the subsequent calculation of log-likelihood
 # currently, we only provide Prentice weight; more options will be provided later
-# this is used in ODACH_CC.derive(), ipdata_i contains columns (built-in colnames): 
+# this is used in DRAFT.derive(), ipdata_i contains columns (built-in colnames): 
 # time_in, time_out, status, subcohort, strata_id, and covariates (no ID)
 #' @keywords internal
 prepare_case_cohort <- function(ipdata_i){

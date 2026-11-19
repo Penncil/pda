@@ -1,4 +1,4 @@
-# Copyright 2020 Penn Computing Inference Learning (PennCIL) lab
+# Copyright 2026 Penn Computing Inference Learning (PennCIL) lab
 #       https://penncil.med.upenn.edu/team/
 # This file is part of pda
 # 
@@ -17,14 +17,14 @@
 # https://style.tidyverse.org/functions.html#naming
 # https://ohdsi.github.io/Hades/codeStyle.html#OHDSI_code_style_for_R
 
-# ODACH_CC.steps<-c('initialize','derive', 'estimate','synthesize')
-# ODACH_CC.family<-'cox'
+# DRAFT.steps<-c('initialize','derive', 'estimate','synthesize')
+# DRAFT.family<-'cox'
 
 
 #' @useDynLib pda
-#' @title ODACH_CC initialize
+#' @title DRAFT initialize
 #' 
-#' @usage ODACH_CC.initialize(ipdata, control, config)
+#' @usage DRAFT.initialize(ipdata, control, config)
 #' @param ipdata individual participant data
 #' @param control pda control data
 #' @param config local site configuration
@@ -33,7 +33,7 @@
 #'               medRxiv, 2021, https://doi.org/10.1101/2021.04.18.21255694
 #' @return  list(bhat_i = fit_i$coef, Vhat_i = summary(fit_i)$coef[,2]^2, site=control$mysite, site_size= nrow(ipdata))
 #' @keywords internal
-ODACH_CC.initialize <- function(ipdata,control,config){
+DRAFT.initialize <- function(ipdata,control,config){
   # coxph with case-cohort design
   # ipdata columns: time_in, time_out, status, subcohort, strata_id, and covariates
   # full_cohort_size = control$full_cohort_size[control$sites==config$site_id]
@@ -157,7 +157,7 @@ get_logL_D2 <- function(coxph_fit){
 #' @useDynLib pda
 #' @title Generate pda derivatives
 #' 
-#' @usage ODACH_CC.derive(ipdata, control, config)
+#' @usage DRAFT.derive(ipdata, control, config)
 #' @param ipdata individual participant data
 #' @param control pda control data
 #' @param config local site configuration
@@ -167,7 +167,7 @@ get_logL_D2 <- function(coxph_fit){
 #' @import Rcpp  
 #' @return  list(bbar=bbar, site=control$mysite, site_size = nrow(ipdata), logL_D1=logL_D1, logL_D2=logL_D2)
 #' @keywords internal
-ODACH_CC.derive <- function(ipdata,control,config){
+DRAFT.derive <- function(ipdata,control,config){
   px <- ncol(ipdata) - 5
   
 
@@ -190,7 +190,7 @@ ODACH_CC.derive <- function(ipdata,control,config){
   #                             risk_sets = cc_prep$risk_sets)
   
   
-  ## get intermediate (sandwich meat) for robust variance est of ODACH_CC  
+  ## get intermediate (sandwich meat) for robust variance est of DRAFT  
   ipdata$ID = 1:nrow(ipdata) # for running coxph/cch...  
   formula_i <- as.formula(
     paste("Surv(time_in, time_out, status) ~", 
@@ -228,7 +228,7 @@ ODACH_CC.derive <- function(ipdata,control,config){
 #' @useDynLib pda
 #' @title PDA surrogate estimation
 #' 
-#' @usage ODACH_CC.estimate(ipdata, control, config)
+#' @usage DRAFT.estimate(ipdata, control, config)
 #' @param ipdata local data in data frame
 #' @param control pda control
 #' @param config cloud config
@@ -238,7 +238,7 @@ ODACH_CC.derive <- function(ipdata,control,config){
 #' @import Rcpp  
 #' @return  list(btilde = sol$par, Htilde = sol$hessian, site=control$mysite, site_size=nrow(ipdata))
 #' @keywords internal
-ODACH_CC.estimate <- function(ipdata,control,config) {
+DRAFT.estimate <- function(ipdata,control,config) {
   # data sanity check ... 
   px <- ncol(ipdata) - 5
   # hasTies <- any(duplicated(ipdata$time))
@@ -334,7 +334,7 @@ ODACH_CC.estimate <- function(ipdata,control,config) {
 #' @useDynLib pda
 #' @title PDA synthesize surrogate estimates from all sites, optional
 #' 
-#' @usage ODACH_CC.synthesize(ipdata, control, config)
+#' @usage DRAFT.synthesize(ipdata, control, config)
 #' @param ipdata local data in data frame
 #' @param control pda control
 #' @param config cloud config
@@ -343,7 +343,7 @@ ODACH_CC.estimate <- function(ipdata,control,config) {
 #' @import Rcpp  
 #' @return  list(btilde=btilde,  Vtilde=Vtilde)
 #' @keywords internal
-ODACH_CC.synthesize <- function(ipdata,control,config) { 
+DRAFT.synthesize <- function(ipdata,control,config) { 
   px <- length(control$risk_factor)
   K <- length(control$sites)
   btilde_wt_sum <- rep(0, px)

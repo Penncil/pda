@@ -4,7 +4,7 @@
 \alias{pdaCatalog}
 \title{use this function to guide end-users step-by-step to identify best pda models for their tasks, and set up control.}
 \usage{
-pdaCatalog(task=c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference', 'Design_analysis', 'Clustering'), write_json_file_path=getwd(), optim_maxit,optim_method,init_method)
+pdaCatalog(task=c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference', 'Design_analysis', 'Clustering'), write_json_file_path=getwd(), optim_maxit,optim_method,init_method,digits=4)
 }
 \arguments{
 \item{task}{user-specified task, c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference', 'Design_analysis', 'Clustering'). If no specify, display all models}
@@ -16,6 +16,8 @@ pdaCatalog(task=c('Regression', 'Survival', 'Trial_emulation', 'Causal_inference
 \item{optim_method}{option in the control file for the optimization in pda, default "BFGS"}
 
 \item{init_method}{option in the control file for calculating the initial estimate in pda, default "meta"}
+
+\item{digits}{digits after decimal points in the output json files, default 4}
 }
 \value{
 pda control

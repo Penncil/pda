@@ -1,6 +1,10 @@
 
 
 ---
+## version 1.3.2 
+- Add ODMM and update ADAP, LATTE, rename ODACH_CC as DRAFT 
+
+---
 ## version 1.3.0 
 - Add pdaCataog() and DisC2o, ODACH_CC, COLA, ODACT, LATTE models
 
